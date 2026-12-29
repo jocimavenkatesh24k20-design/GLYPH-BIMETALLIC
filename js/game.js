@@ -1,6 +1,7 @@
 /**
- * GLYPH BIMETALLIC — Phase 1: Canvas & Game Loop Bootstrap
- * Initializes the 2D HTML5 Canvas, input listeners, HUD hooks, and render loop.
+ * GLYPH BIMETALLIC — Phase 3: Game Loop, Update System, Rendering System & Animation
+ * Structured update/render pipeline with animated infiltrator, collision,
+ * sound/dust ripples, pause support, and DPR-scaled 2D canvas rendering.
  */
 (() => {
   const canvas = document.getElementById("game-canvas");
@@ -15,19 +16,33 @@
     btnRestart: document.getElementById("btn-restart"),
   };
 
+  // --- Central Game State ---
   const state = {
     mode: GAME_CONFIG.STATES.PLAYING,
+    paused: false,
     currentLevel: 1,
     elapsed: 0,
     alert: 0,
     lastFrameTime: 0,
     keys: new Set(),
     mouse: { x: GAME_CONFIG.CANVAS_WIDTH / 2, y: GAME_CONFIG.CANVAS_HEIGHT / 2, inside: false },
+    ripples: [],
   };
 
-  /**
-   * Configure logical resolution scaled by devicePixelRatio for crisp rendering.
-   */
+  // --- Player Entity (animated infiltrator) ---
+  const player = {
+    x: 165,
+    y: GAME_CONFIG.CANVAS_HEIGHT / 2,
+    r: 14,
+    angle: 0,
+    speed: 195,
+    sneakSpeed: 105,
+    moving: false,
+    sneaking: false,
+    animTime: 0,
+    stepTimer: 0,
+  };
+
   function initCanvas() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = GAME_CONFIG.CANVAS_WIDTH * dpr;
@@ -44,16 +59,29 @@
 
   function updateHUD() {
     hud.level.textContent = `SECTOR 0${state.currentLevel} / 0${GAME_CONFIG.TOTAL_LEVELS}`;
-    hud.objective.textContent = "MONOLITH COURT";
+    hud.objective.textContent = state.paused ? "PAUSED" : player.sneaking ? "SILENT MOVE" : "MONOLITH COURT";
     hud.timer.textContent = formatTime(state.elapsed);
     hud.alertFill.style.width = `${Math.round(state.alert * 100)}%`;
-    hud.status.textContent = state.alert > 0.7 ? "ALERT" : "CLEAR";
+    hud.status.textContent = state.paused ? "PAUSED" : state.alert > 0.7 ? "ALERT" : "CLEAR";
+  }
+
+  function resetPlayer() {
+    player.x = 165;
+    player.y = GAME_CONFIG.CANVAS_HEIGHT / 2;
+    player.angle = 0;
+    player.moving = false;
+    player.sneaking = false;
+    player.animTime = 0;
+    player.stepTimer = 0;
   }
 
   function restartGame() {
     state.elapsed = 0;
     state.alert = 0;
+    state.paused = false;
+    state.ripples.length = 0;
     state.keys.clear();
+    resetPlayer();
     updateHUD();
   }
 
@@ -66,6 +94,8 @@
       state.keys.add(code);
       if (code === "KeyR") {
         restartGame();
+      } else if (code === "KeyP" || code === "Escape") {
+        state.paused = !state.paused;
       }
     });
 
@@ -87,48 +117,176 @@
     hud.btnRestart.addEventListener("click", restartGame);
   }
 
+  // --- Collision Helpers ---
+  function resolveCircleRect(cx, cy, r, rect) {
+    const closestX = Math.max(rect.x, Math.min(cx, rect.x + rect.w));
+    const closestY = Math.max(rect.y, Math.min(cy, rect.y + rect.h));
+    const dx = cx - closestX;
+    const dy = cy - closestY;
+    const distSq = dx * dx + dy * dy;
+
+    if (distSq < r * r) {
+      const dist = Math.sqrt(distSq) || 0.001;
+      const overlap = r - dist;
+      return { x: cx + (dx / dist) * overlap, y: cy + (dy / dist) * overlap };
+    }
+    return { x: cx, y: cy };
+  }
+
+  // --- Ripple / Sound Wave Spawner ---
+  function spawnRipple(x, y, maxRadius, color) {
+    state.ripples.push({ x, y, r: 4, maxRadius, alpha: 0.75, color });
+  }
+
+  // --- Update System ---
+  function updatePlayer(dt) {
+    let ix = 0;
+    let iy = 0;
+    if (state.keys.has("KeyW") || state.keys.has("ArrowUp")) iy -= 1;
+    if (state.keys.has("KeyS") || state.keys.has("ArrowDown")) iy += 1;
+    if (state.keys.has("KeyA") || state.keys.has("ArrowLeft")) ix -= 1;
+    if (state.keys.has("KeyD") || state.keys.has("ArrowRight")) ix += 1;
+
+    player.sneaking = state.keys.has("ShiftLeft") || state.keys.has("ShiftRight");
+    player.moving = ix !== 0 || iy !== 0;
+
+    if (player.moving) {
+      const len = Math.hypot(ix, iy);
+      ix /= len;
+      iy /= len;
+      const moveSpeed = player.sneaking ? player.sneakSpeed : player.speed;
+      player.x += ix * moveSpeed * dt;
+      player.y += iy * moveSpeed * dt;
+      player.animTime += dt * (player.sneaking ? 6 : 11);
+
+      // Periodic footstep sound/dust ripples
+      player.stepTimer -= dt;
+      if (player.stepTimer <= 0) {
+        if (player.sneaking) {
+          spawnRipple(player.x, player.y, 26, "rgba(43, 212, 212, 0.55)");
+          player.stepTimer = 0.48;
+        } else {
+          spawnRipple(player.x, player.y, 58, "rgba(245, 166, 35, 0.5)");
+          player.stepTimer = 0.28;
+        }
+      }
+    } else {
+      player.animTime += dt * 2.2;
+      player.stepTimer = 0.08;
+    }
+
+    // Clamp to stone platform bounds
+    const p = CourtEnvironment.platform;
+    player.x = Math.max(p.x + player.r + 4, Math.min(p.x + p.w - player.r - 4, player.x));
+    player.y = Math.max(p.y + player.r + 4, Math.min(p.y + p.h - player.r - 4, player.y));
+
+    // Resolve obelisk collisions
+    for (const o of CourtEnvironment.obelisks) {
+      const resolved = resolveCircleRect(player.x, player.y, player.r, o);
+      player.x = resolved.x;
+      player.y = resolved.y;
+    }
+
+    // Aim toward mouse
+    player.angle = Math.atan2(state.mouse.y - player.y, state.mouse.x - player.x);
+  }
+
+  function updateRipples(dt) {
+    for (let i = state.ripples.length - 1; i >= 0; i--) {
+      const rp = state.ripples[i];
+      rp.r += 85 * dt;
+      rp.alpha = Math.max(0, 1 - rp.r / rp.maxRadius) * 0.7;
+      if (rp.r >= rp.maxRadius) {
+        state.ripples.splice(i, 1);
+      }
+    }
+  }
+
   function update(dt) {
+    if (state.paused) {
+      updateHUD();
+      return;
+    }
+
     if (state.mode === GAME_CONFIG.STATES.PLAYING) {
       state.elapsed += dt;
     }
+
     CourtEnvironment.update(dt);
+    updatePlayer(dt);
+    updateRipples(dt);
     updateHUD();
   }
 
-  function drawGrid() {
-    const { CANVAS_WIDTH: W, CANVAS_HEIGHT: H, GRID_SIZE: G, COLORS } = GAME_CONFIG;
-
-    ctx.fillStyle = COLORS.bg;
-    ctx.fillRect(0, 0, W, H);
-
-    ctx.lineWidth = 1;
-    for (let x = 0; x <= W; x += G) {
-      ctx.strokeStyle = x % (G * 4) === 0 ? COLORS.gridMajor : COLORS.gridMinor;
+  // --- Rendering System ---
+  function drawRipples() {
+    ctx.save();
+    for (const rp of state.ripples) {
+      ctx.globalAlpha = rp.alpha;
+      ctx.strokeStyle = rp.color;
+      ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(x + 0.5, 0);
-      ctx.lineTo(x + 0.5, H);
+      ctx.arc(rp.x, rp.y, rp.r, 0, Math.PI * 2);
       ctx.stroke();
     }
+    ctx.restore();
+  }
 
-    for (let y = 0; y <= H; y += G) {
-      ctx.strokeStyle = y % (G * 4) === 0 ? COLORS.gridMajor : COLORS.gridMinor;
-      ctx.beginPath();
-      ctx.moveTo(0, y + 0.5);
-      ctx.lineTo(W, y + 0.5);
-      ctx.stroke();
-    }
+  function drawPlayer() {
+    const C = GAME_CONFIG.COLORS;
+    const bob = player.moving ? Math.sin(player.animTime) * 1.4 : Math.sin(player.animTime) * 0.6;
+    const stride = player.moving ? Math.sin(player.animTime) * 4 : 0;
+    const scale = player.sneaking ? 0.9 : 1;
 
-    // Inner tactical frame
-    ctx.strokeStyle = COLORS.frame;
+    ctx.save();
+    ctx.translate(player.x, player.y);
+
+    // Grounded cast shadow
+    ctx.fillStyle = "rgba(18, 11, 5, 0.42)";
+    ctx.beginPath();
+    ctx.ellipse(5, 6, player.r * 1.05 * scale, player.r * 0.85 * scale, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.rotate(player.angle);
+    ctx.scale(scale, scale);
+
+    // Animated boots / stride
+    ctx.fillStyle = "#201912";
+    ctx.beginPath();
+    ctx.arc(stride, -7, 4.5, 0, Math.PI * 2);
+    ctx.arc(-stride, 7, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Cloak & shoulders
+    ctx.fillStyle = player.sneaking ? "#1d3538" : "#242c37";
+    ctx.strokeStyle = C.bronze;
     ctx.lineWidth = 2;
-    ctx.strokeRect(12, 12, W - 24, H - 24);
+    ctx.beginPath();
+    ctx.ellipse(-1, bob * 0.4, player.r * 0.85, player.r * 1.05, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Hood / helm
+    ctx.fillStyle = "#151a22";
+    ctx.beginPath();
+    ctx.arc(2, 0, 8.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Glowing bimetallic visor
+    ctx.strokeStyle = player.sneaking ? C.cyan : C.amber;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(3, 0, 6.5, -0.7, 0.7);
+    ctx.stroke();
+
+    ctx.restore();
   }
 
   function drawReticle() {
     if (!state.mouse.inside) return;
     const { x, y } = state.mouse;
     ctx.save();
-    ctx.strokeStyle = "rgba(245, 166, 35, 0.7)";
+    ctx.strokeStyle = "rgba(245, 166, 35, 0.75)";
     ctx.lineWidth = 1.25;
     ctx.beginPath();
     ctx.arc(x, y, 8, 0, Math.PI * 2);
@@ -144,11 +302,31 @@
     ctx.restore();
   }
 
-  function render() {
-    CourtEnvironment.draw(ctx);
-    drawReticle();
+  function drawPauseBanner() {
+    if (!state.paused) return;
+    const { CANVAS_WIDTH: W, CANVAS_HEIGHT: H, COLORS } = GAME_CONFIG;
+    ctx.save();
+    ctx.fillStyle = "rgba(12, 9, 6, 0.55)";
+    ctx.fillRect(0, 0, W, H);
+    ctx.textAlign = "center";
+    ctx.fillStyle = COLORS.amber;
+    ctx.font = 'bold 28px "Cascadia Code", Consolas, monospace';
+    ctx.fillText("PAUSED", W / 2, H / 2 - 6);
+    ctx.fillStyle = COLORS.text;
+    ctx.font = '13px "Cascadia Code", Consolas, monospace';
+    ctx.fillText("Press P or ESC to resume", W / 2, H / 2 + 22);
+    ctx.restore();
   }
 
+  function render() {
+    CourtEnvironment.draw(ctx);
+    drawRipples();
+    drawPlayer();
+    drawReticle();
+    drawPauseBanner();
+  }
+
+  // --- Main Loop ---
   function loop(timestamp) {
     if (!state.lastFrameTime) state.lastFrameTime = timestamp;
     const dt = Math.min((timestamp - state.lastFrameTime) / 1000, 0.05);

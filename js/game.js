@@ -40,6 +40,8 @@
     moving: false,
     sneaking: false,
     thermal: 0.2,
+    stripBend: 0,      // -1 (inward curl) to +1 (outward flare)
+    stripRotOffset: 0, // manual rotation offset (radians)
     animTime: 0,
     stepTimer: 0,
   };
@@ -87,6 +89,8 @@
     player.moving = false;
     player.sneaking = false;
     player.thermal = 0.2;
+    player.stripBend = 0;
+    player.stripRotOffset = 0;
     player.animTime = 0;
     player.stepTimer = 0;
   }
@@ -114,6 +118,9 @@
         restartGame();
       } else if (code === "KeyP" || code === "Escape") {
         state.paused = !state.paused;
+      } else if (code === "Space" && !state.paused) {
+        player.stripBend = 0;
+        player.stripRotOffset = 0;
       } else if (code === "KeyE" && !state.paused) {
         const latch = ObeliskAssembly.tryToggleAt(player.x, player.y);
         if (latch) {
@@ -146,6 +153,17 @@
     canvas.addEventListener("mouseleave", () => {
       state.mouse.inside = false;
     });
+
+    canvas.addEventListener(
+      "wheel",
+      (e) => {
+        if (state.paused) return;
+        e.preventDefault();
+        const delta = Math.sign(e.deltaY) * -0.14;
+        player.stripBend = Math.max(-1, Math.min(1, player.stripBend + delta));
+      },
+      { passive: false }
+    );
 
     canvas.addEventListener("mousedown", () => {
       if (state.paused) return;
@@ -249,6 +267,12 @@
       player.thermal = Math.max(0.15, player.thermal - dt * 0.16);
     }
 
+    // Manual thermal strip bending (Z / X) & rotation (Q / F) controls
+    if (state.keys.has("KeyQ")) player.stripRotOffset -= 2.4 * dt;
+    if (state.keys.has("KeyF")) player.stripRotOffset += 2.4 * dt;
+    if (state.keys.has("KeyZ")) player.stripBend = Math.max(-1, player.stripBend - 1.6 * dt);
+    if (state.keys.has("KeyX")) player.stripBend = Math.min(1, player.stripBend + 1.6 * dt);
+
     // Aim toward mouse
     player.angle = Math.atan2(state.mouse.y - player.y, state.mouse.x - player.x);
   }
@@ -337,7 +361,13 @@
     ctx.fill();
 
     // Curved bimetallic thermal strips
-    BimetallicSystem.drawPlayerThermalStrips(ctx, player.r, player.thermal);
+    BimetallicSystem.drawPlayerThermalStrips(
+      ctx,
+      player.r,
+      player.thermal,
+      player.stripBend,
+      player.stripRotOffset
+    );
 
     // Glowing bimetallic visor
     ctx.strokeStyle = player.sneaking ? C.cyan : C.amber;

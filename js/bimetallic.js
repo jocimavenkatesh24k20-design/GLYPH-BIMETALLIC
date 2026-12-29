@@ -239,23 +239,42 @@ const BimetallicSystem = (() => {
   /**
    * Draws curved dual bimetallic thermal strips around the player (in local rotated coords).
    * thermal: 0 (cool/cyan) -> 1 (hot/amber).
+   * bendOffset: -1 (inward cryo curl) -> +1 (outward solar flare).
+   * rotOffset: radians manual rotation offset.
    */
-  function drawPlayerThermalStrips(ctx, r, thermal) {
-    const bend = thermal * 5;
+  function drawPlayerThermalStrips(ctx, r, thermal, bendOffset = 0, rotOffset = 0) {
+    const flex = thermal * 5 + bendOffset * 10;
+    const spread = Math.max(0.28, 0.5 + bendOffset * 0.14);
+
     ctx.save();
-    ctx.lineWidth = 2.6;
+    ctx.rotate(rotOffset);
+    ctx.lineWidth = 3;
+    ctx.lineCap = "round";
 
     // Left strip — Amber / High-expansion brass
-    ctx.strokeStyle = thermal > 0.65 ? "#ff7043" : "#f5a623";
+    ctx.strokeStyle = thermal > 0.65 || bendOffset > 0.4 ? "#ff7043" : "#f5a623";
     ctx.beginPath();
-    ctx.arc(-2, -1, r + 4 + bend * 0.5, Math.PI * 0.65, Math.PI * 1.15);
+    ctx.arc(-2, -1, Math.max(8, r + 5 + flex * 0.55), Math.PI * (0.9 - spread), Math.PI * (0.9 + spread));
     ctx.stroke();
 
     // Right strip — Cyan / Invar cold metal
-    ctx.strokeStyle = thermal < 0.35 ? "#5cf2f2" : "#2bd4d4";
+    ctx.strokeStyle = thermal < 0.35 || bendOffset < -0.4 ? "#5cf2f2" : "#2bd4d4";
     ctx.beginPath();
-    ctx.arc(-2, 1, r + 4 + bend * 0.5, -Math.PI * 1.15, -Math.PI * 0.65);
+    ctx.arc(-2, 1, Math.max(8, r + 5 + flex * 0.55), -Math.PI * (0.9 + spread), -Math.PI * (0.9 - spread));
     ctx.stroke();
+
+    // Tip nodes indicating bend tension
+    const tipR = Math.max(8, r + 5 + flex * 0.55);
+    const tipA = Math.PI * (0.9 + spread);
+    ctx.fillStyle = "#ffe0b2";
+    ctx.beginPath();
+    ctx.arc(-2 + Math.cos(tipA) * tipR, -1 + Math.sin(tipA) * tipR, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#b2f5ea";
+    ctx.beginPath();
+    ctx.arc(-2 + Math.cos(-tipA) * tipR, 1 + Math.sin(-tipA) * tipR, 2.2, 0, Math.PI * 2);
+    ctx.fill();
 
     ctx.restore();
   }

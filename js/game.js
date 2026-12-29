@@ -28,6 +28,7 @@
     elapsed: 0,
     alert: 0,
     lastFrameTime: 0,
+    overheatTimer: 0,
     keys: new Set(),
     mouse: { x: GAME_CONFIG.CANVAS_WIDTH / 2, y: GAME_CONFIG.CANVAS_HEIGHT / 2, inside: false },
     ripples: [],
@@ -110,6 +111,7 @@
     state.mode = GAME_CONFIG.STATES.PLAYING;
     state.elapsed = 0;
     state.alert = 0;
+    state.overheatTimer = 0;
     state.paused = false;
     state.ripples.length = 0;
     state.keys.clear();
@@ -130,6 +132,8 @@
   function handleOverlayAction() {
     if (state.mode === GAME_CONFIG.STATES.LEVEL_CLEAR && state.currentLevel < GAME_CONFIG.TOTAL_LEVELS) {
       loadLevel(state.currentLevel + 1);
+    } else if (state.mode === GAME_CONFIG.STATES.GAME_OVER) {
+      loadLevel(state.currentLevel);
     } else {
       loadLevel(1);
     }
@@ -436,6 +440,22 @@
     }
     updateRipples(dt);
 
+    // Hazard warning & overheat lose condition (tighter timing in Sector 02)
+    const maxOverheat = state.currentLevel === 2 ? 3.0 : 4.5;
+    if (ThermalSystem.overheated) {
+      state.overheatTimer = Math.min(maxOverheat, state.overheatTimer + dt);
+      if (state.overheatTimer >= maxOverheat) {
+        state.mode = GAME_CONFIG.STATES.GAME_OVER;
+        showOverlay(
+          "THERMAL BREACH",
+          `Overheated in Sector 0${state.currentLevel} after ${formatTime(state.elapsed)}.`,
+          "RETRY SECTOR"
+        );
+      }
+    } else {
+      state.overheatTimer = Math.max(0, state.overheatTimer - dt * 1.4);
+    }
+
     // Level win check
     if (LevelManager.isPlayerAtExtraction(player, BimetallicSystem.core.collected)) {
       if (state.currentLevel < GAME_CONFIG.TOTAL_LEVELS) {
@@ -571,6 +591,29 @@
     ctx.restore();
   }
 
+  function drawHazardWarning() {
+    if (state.overheatTimer <= 0.05) return;
+    const { CANVAS_WIDTH: W, CANVAS_HEIGHT: H } = GAME_CONFIG;
+    const maxOverheat = state.currentLevel === 2 ? 3.0 : 4.5;
+    const ratio = state.overheatTimer / maxOverheat;
+    const pulse = 0.5 + Math.sin(performance.now() * 0.015) * 0.35;
+
+    ctx.save();
+    ctx.strokeStyle = `rgba(255, 77, 90, ${ratio * (0.45 + pulse * 0.45)})`;
+    ctx.lineWidth = 8 + ratio * 10;
+    ctx.strokeRect(0, 0, W, H);
+
+    ctx.fillStyle = `rgba(255, 77, 90, ${Math.min(1, 0.4 + ratio * 0.6)})`;
+    ctx.font = 'bold 13px "Cascadia Code", Consolas, monospace';
+    ctx.textAlign = "center";
+    ctx.fillText(
+      `⚠ THERMAL HAZARD — COOL DOWN (${(maxOverheat - state.overheatTimer).toFixed(1)}s)`,
+      W / 2,
+      36
+    );
+    ctx.restore();
+  }
+
   function render() {
     CourtEnvironment.draw(ctx);
     TideSystem.draw(ctx);
@@ -586,6 +629,7 @@
     drawRipples();
     drawPlayer();
     ThermalSystem.drawOverlay(ctx);
+    drawHazardWarning();
     drawReticle();
     drawPauseBanner();
   }

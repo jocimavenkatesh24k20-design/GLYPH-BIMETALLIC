@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GLYPH BIMETALLIC — Tactical Stealth</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top HUD -->
+    <header class="hud" aria-label="Game Heads-Up Display">
+      <div class="hud-group">
+        <span class="brand">GLYPH <strong>BIMETALLIC</strong></span>
+        <span class="hud-badge" id="hud-level">SECTOR 01 / 02</span>
+      </div>
+
+      <div class="hud-group hud-center">
+        <div class="hud-stat">
+          <span class="hud-label">OBJECTIVE</span>
+          <span class="hud-value" id="hud-objective">AWAITING DATA</span>
+        </div>
+        <div class="hud-stat">
+          <span class="hud-label">ALERT</span>
+          <div class="alert-bar" aria-label="Alert level">
+            <div class="alert-fill" id="hud-alert-fill"></div>
+          </div>
+          <span class="hud-value hud-status" id="hud-status">CLEAR</span>
+        </div>
+        <div class="hud-stat">
+          <span class="hud-label">TIME</span>
+          <span class="hud-value" id="hud-timer">00:00.0</span>
+        </div>
+      </div>
+
+      <div class="hud-group">
+        <button type="button" class="btn-restart" id="btn-restart" title="Instant Restart (R)">
+          ↻ RESTART <kbd>R</kbd>
+        </button>
+      </div>
+    </header>
+
+    <!-- Single-Screen Canvas Stage -->
+    <main class="stage">
+      <canvas id="game-canvas" width="1200" height="700" aria-label="Stealth game canvas"></canvas>
+
+      <!-- State Overlay (Start / Win / Lose - wired in later phases) -->
+      <div class="overlay hidden" id="game-overlay" role="dialog" aria-live="polite">
+        <div class="overlay-card">
+          <h1 id="overlay-title">GLYPH BIMETALLIC</h1>
+          <p id="overlay-subtitle">Reach the extraction zone undetected.</p>
+          <button type="button" class="btn-primary" id="overlay-action">START</button>
+        </div>
+      </div>
+    </main>
+
+    <!-- Compact Instructions Bar -->
+    <footer class="instructions" aria-label="Game controls and instructions">
+      <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / Arrows: Move</span>
+      <span><kbd>SHIFT</kbd>: Sneak (Silent)</span>
+      <span><kbd>MOUSE</kbd>: Aim / Look</span>
+      <span><kbd>CLICK</kbd>: Distract / Throw</span>
+      <span><kbd>R</kbd>: Instant Restart</span>
+    </footer>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>

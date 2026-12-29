@@ -29,14 +29,18 @@
     ripples: [],
   };
 
-  // --- Player Entity (animated infiltrator) ---
+  // --- Player Entity (animated infiltrator with velocity physics) ---
   const player = {
     x: 165,
     y: GAME_CONFIG.CANVAS_HEIGHT / 2,
+    vx: 0,
+    vy: 0,
     r: 14,
     angle: 0,
-    speed: 195,
-    sneakSpeed: 105,
+    maxSpeed: 215,
+    sneakSpeed: 108,
+    accel: 1200,
+    friction: 9.5,
     moving: false,
     sneaking: false,
     thermal: 0.2,
@@ -85,6 +89,8 @@
   function resetPlayer() {
     player.x = 165;
     player.y = GAME_CONFIG.CANVAS_HEIGHT / 2;
+    player.vx = 0;
+    player.vy = 0;
     player.angle = 0;
     player.moving = false;
     player.sneaking = false;
@@ -194,19 +200,50 @@
   }
 
   // --- Collision Helpers ---
-  function resolveCircleRect(cx, cy, r, rect) {
-    const closestX = Math.max(rect.x, Math.min(cx, rect.x + rect.w));
-    const closestY = Math.max(rect.y, Math.min(cy, rect.y + rect.h));
-    const dx = cx - closestX;
-    const dy = cy - closestY;
+  function resolveCircleRect(entity, rect) {
+    const closestX = Math.max(rect.x, Math.min(entity.x, rect.x + rect.w));
+    const closestY = Math.max(rect.y, Math.min(entity.y, rect.y + rect.h));
+    const dx = entity.x - closestX;
+    const dy = entity.y - closestY;
     const distSq = dx * dx + dy * dy;
 
-    if (distSq < r * r) {
+    if (distSq < entity.r * entity.r) {
       const dist = Math.sqrt(distSq) || 0.001;
-      const overlap = r - dist;
-      return { x: cx + (dx / dist) * overlap, y: cy + (dy / dist) * overlap };
+      const nx = dx / dist;
+      const ny = dy / dist;
+      const overlap = entity.r - dist;
+      entity.x += nx * overlap;
+      entity.y += ny * overlap;
+
+      // Cancel inward velocity component for smooth wall sliding
+      const vn = entity.vx * nx + entity.vy * ny;
+      if (vn < 0) {
+        entity.vx -= vn * nx;
+        entity.vy -= vn * ny;
+      }
     }
-    return { x: cx, y: cy };
+  }
+
+  function resolveCircleCircle(entity, ox, oy, or) {
+    const dx = entity.x - ox;
+    const dy = entity.y - oy;
+    const minDist = entity.r + or;
+    const distSq = dx * dx + dy * dy;
+
+    if (distSq < minDist * minDist) {
+      const dist = Math.sqrt(distSq) || 0.001;
+      const nx = dx / dist;
+      const ny = dy / dist;
+      const overlap = minDist - dist;
+      entity.x += nx * overlap;
+      entity.y += ny * overlap;
+
+      const vn = entity.vx * nx + entity.vy * ny;
+      if (vn < 0) {
+        entity.vx -= vn * nx;
+        entity.vy -= vn * ny;
+      }
+    }
   }
 
   // --- Ripple / Sound Wave Spawner ---
@@ -224,15 +261,59 @@
     if (state.keys.has("KeyD") || state.keys.has("ArrowRight")) ix += 1;
 
     player.sneaking = state.keys.has("ShiftLeft") || state.keys.has("ShiftRight");
-    player.moving = ix !== 0 || iy !== 0;
+    const hasInput = ix !== 0 || iy !== 0;
 
-    if (player.moving) {
+    if (hasInput) {
       const len = Math.hypot(ix, iy);
       ix /= len;
       iy /= len;
-      const moveSpeed = player.sneaking ? player.sneakSpeed : player.speed;
-      player.x += ix * moveSpeed * dt;
-      player.y += iy * moveSpeed * dt;
+      player.vx += ix * player.accel * dt;
+      player.vy += iy * player.accel * dt;
+    } else {
+      // Exponential damping / friction when no movement input is held
+      const damp = Math.exp(-player.friction * dt);
+      player.vx *= damp;
+      player.vy *= damp;
+    }
+
+    // Clamp to current max speed (sneak vs. normal)
+    const speedCap = player.sneaking ? player.sneakSpeed : player.maxSpeed;
+    const curSpeed = Math.hypot(player.vx, player.vy);
+    if (curSpeed > speedCap) {
+      player.vx = (player.vx / curSpeed) * speedCap;
+      player.vy = (player.vy / curSpeed) * speedCap;
+    } else if (curSpeed < 2 && !hasInput) {
+      player.vx = 0;
+      player.vy = 0;
+    }
+
+    // Integrate position
+    player.x += player.vx * dt;
+    player.y += player.vy * dt;
+    player.moving = Math.hypot(player.vx, player.vy) > 8;
+
+    // Boundary clamping against stone platform walls with velocity stop
+    const p = CourtEnvironment.platform;
+    const minX = p.x + player.r + 4;
+    const maxX = p.x + p.w - player.r - 4;
+    const minY = p.y + player.r + 4;
+    const maxY = p.y + p.h - player.r - 4;
+    if (player.x < minX) { player.x = minX; if (player.vx < 0) player.vx = 0; }
+    if (player.x > maxX) { player.x = maxX; if (player.vx > 0) player.vx = 0; }
+    if (player.y < minY) { player.y = minY; if (player.vy < 0) player.vy = 0; }
+    if (player.y > maxY) { player.y = maxY; if (player.vy > 0) player.vy = 0; }
+
+    // Solid obelisk collisions (circle vs rect with wall sliding)
+    for (const o of CourtEnvironment.obelisks) {
+      resolveCircleRect(player, o);
+    }
+
+    // Solid bimetallic node pedestal collisions (circle vs circle)
+    for (const n of BimetallicSystem.nodes) {
+      resolveCircleCircle(player, n.x, n.y, n.r - 2);
+    }
+
+    if (player.moving) {
       player.animTime += dt * (player.sneaking ? 6 : 11);
 
       // Periodic footstep sound/dust ripples
@@ -249,18 +330,6 @@
     } else {
       player.animTime += dt * 2.2;
       player.stepTimer = 0.08;
-    }
-
-    // Clamp to stone platform bounds
-    const p = CourtEnvironment.platform;
-    player.x = Math.max(p.x + player.r + 4, Math.min(p.x + p.w - player.r - 4, player.x));
-    player.y = Math.max(p.y + player.r + 4, Math.min(p.y + p.h - player.r - 4, player.y));
-
-    // Resolve obelisk collisions
-    for (const o of CourtEnvironment.obelisks) {
-      const resolved = resolveCircleRect(player.x, player.y, player.r, o);
-      player.x = resolved.x;
-      player.y = resolved.y;
     }
 
     // Thermal strip heat/cool dynamics

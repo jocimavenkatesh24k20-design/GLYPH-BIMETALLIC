@@ -39,6 +39,7 @@
     sneakSpeed: 105,
     moving: false,
     sneaking: false,
+    thermal: 0.2,
     animTime: 0,
     stepTimer: 0,
   };
@@ -59,10 +60,24 @@
 
   function updateHUD() {
     hud.level.textContent = `SECTOR 0${state.currentLevel} / 0${GAME_CONFIG.TOTAL_LEVELS}`;
-    hud.objective.textContent = state.paused ? "PAUSED" : player.sneaking ? "SILENT MOVE" : "MONOLITH COURT";
+    if (state.paused) {
+      hud.objective.textContent = "PAUSED";
+    } else if (BimetallicSystem.core.collected) {
+      hud.objective.textContent = "CORE ACQUIRED";
+    } else if (BimetallicSystem.core.unlocked) {
+      hud.objective.textContent = "TAKE GLYPH CORE";
+    } else {
+      hud.objective.textContent = `NODES ${BimetallicSystem.getActiveCount()} / 2`;
+    }
     hud.timer.textContent = formatTime(state.elapsed);
-    hud.alertFill.style.width = `${Math.round(state.alert * 100)}%`;
-    hud.status.textContent = state.paused ? "PAUSED" : state.alert > 0.7 ? "ALERT" : "CLEAR";
+    hud.alertFill.style.width = `${Math.round(player.thermal * 100)}%`;
+    hud.status.textContent = state.paused
+      ? "PAUSED"
+      : player.thermal > 0.72
+        ? "HOT"
+        : player.sneaking
+          ? "COOL"
+          : "CLEAR";
   }
 
   function resetPlayer() {
@@ -71,6 +86,7 @@
     player.angle = 0;
     player.moving = false;
     player.sneaking = false;
+    player.thermal = 0.2;
     player.animTime = 0;
     player.stepTimer = 0;
   }
@@ -81,6 +97,7 @@
     state.paused = false;
     state.ripples.length = 0;
     state.keys.clear();
+    BimetallicSystem.reset();
     resetPlayer();
     updateHUD();
   }
@@ -96,6 +113,16 @@
         restartGame();
       } else if (code === "KeyP" || code === "Escape") {
         state.paused = !state.paused;
+      } else if (code === "KeyE" && !state.paused) {
+        const hit = BimetallicSystem.tryInteractAt(player.x, player.y);
+        if (hit) {
+          spawnRipple(
+            hit.type === "node" ? hit.node.x : BimetallicSystem.core.x,
+            hit.type === "node" ? hit.node.y : BimetallicSystem.core.y,
+            92,
+            hit.type === "core" ? "rgba(58, 210, 122, 0.85)" : "rgba(43, 212, 212, 0.75)"
+          );
+        }
       }
     });
 
@@ -112,6 +139,21 @@
 
     canvas.addEventListener("mouseleave", () => {
       state.mouse.inside = false;
+    });
+
+    canvas.addEventListener("mousedown", () => {
+      if (state.paused) return;
+      const hit = BimetallicSystem.tryInteractAt(state.mouse.x, state.mouse.y, 26);
+      if (hit) {
+        spawnRipple(
+          hit.type === "node" ? hit.node.x : BimetallicSystem.core.x,
+          hit.type === "node" ? hit.node.y : BimetallicSystem.core.y,
+          88,
+          hit.type === "core" ? "rgba(58, 210, 122, 0.85)" : "rgba(245, 166, 35, 0.75)"
+        );
+      } else {
+        spawnRipple(state.mouse.x, state.mouse.y, 50, "rgba(245, 166, 35, 0.4)");
+      }
     });
 
     hud.btnRestart.addEventListener("click", restartGame);
@@ -187,6 +229,15 @@
       player.y = resolved.y;
     }
 
+    // Thermal strip heat/cool dynamics
+    if (player.moving && !player.sneaking) {
+      player.thermal = Math.min(1, player.thermal + dt * 0.28);
+    } else if (player.sneaking) {
+      player.thermal = Math.max(0.05, player.thermal - dt * 0.35);
+    } else {
+      player.thermal = Math.max(0.15, player.thermal - dt * 0.16);
+    }
+
     // Aim toward mouse
     player.angle = Math.atan2(state.mouse.y - player.y, state.mouse.x - player.x);
   }
@@ -213,6 +264,7 @@
     }
 
     CourtEnvironment.update(dt);
+    BimetallicSystem.update(dt);
     updatePlayer(dt);
     updateRipples(dt);
     updateHUD();
@@ -272,6 +324,9 @@
     ctx.arc(2, 0, 8.5, 0, Math.PI * 2);
     ctx.fill();
 
+    // Curved bimetallic thermal strips
+    BimetallicSystem.drawPlayerThermalStrips(ctx, player.r, player.thermal);
+
     // Glowing bimetallic visor
     ctx.strokeStyle = player.sneaking ? C.cyan : C.amber;
     ctx.lineWidth = 2.5;
@@ -320,6 +375,7 @@
 
   function render() {
     CourtEnvironment.draw(ctx);
+    BimetallicSystem.draw(ctx, player);
     drawRipples();
     drawPlayer();
     drawReticle();

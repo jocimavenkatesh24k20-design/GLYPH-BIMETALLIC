@@ -226,10 +226,12 @@
     );
 
     canvas.addEventListener("mousedown", () => {
-      if (state.paused) return;
+      if (state.paused || state.mode !== GAME_CONFIG.STATES.PLAYING) return;
       const latch = ObeliskAssembly.tryToggleAt(state.mouse.x, state.mouse.y, 24);
       if (latch) {
         spawnRipple(latch.x, latch.y, 72, latch.color);
+        SoundFX.latchEngage();
+        if (latch.engaged) addScore(250, latch.x, latch.y - 20, latch.color);
         return;
       }
       const hit = BimetallicSystem.tryInteractAt(state.mouse.x, state.mouse.y, 26);
@@ -240,6 +242,13 @@
           88,
           hit.type === "core" ? "rgba(58, 210, 122, 0.85)" : "rgba(245, 166, 35, 0.75)"
         );
+        if (hit.type === "node") {
+          SoundFX.nodeToggle(hit.node.active);
+          if (hit.node.active) addScore(150, hit.node.x, hit.node.y - 22, hit.node.color);
+        } else {
+          SoundFX.corePickup();
+          addScore(500, BimetallicSystem.core.x, BimetallicSystem.core.y - 26, "#3ad27a");
+        }
       } else {
         spawnRipple(state.mouse.x, state.mouse.y, 50, "rgba(245, 166, 35, 0.4)");
       }

@@ -23,17 +23,19 @@ const ThermalSystem = (() => {
     thresholdC = Math.max(MIN_THRESHOLD, Math.min(MAX_THRESHOLD, thresholdC + delta));
   }
 
-  function update(dt, player, activeNodes, engagedLatches) {
-    // Heat generation sources
+  function update(dt, player, activeNodes, engagedLatches, windIntensity = 0, tideLevel = 0) {
+    // Heat generation sources (movement, manual strip bend, circuits, dry desert wind)
     let gen = 0;
     if (player.moving && !player.sneaking) gen += 14;
     if (player.moving && player.sneaking) gen += 2;
     gen += Math.abs(player.stripBend) * 9;
     gen += activeNodes * 4.5;
     gen += engagedLatches * 3.5;
+    gen += windIntensity * 6.5;
 
-    // Natural & sneak cooling
-    const cool = (tempC - AMBIENT_TEMP) * (player.sneaking ? 0.42 : 0.24);
+    // Natural, sneak & flood-tide cooling
+    const tideCool = tideLevel * 9.5;
+    const cool = (tempC - AMBIENT_TEMP) * (player.sneaking ? 0.42 : 0.24) + tideCool;
     heatRate = gen - cool;
 
     tempC = Math.max(MIN_TEMP, Math.min(MAX_TEMP, tempC + heatRate * dt));
@@ -71,14 +73,15 @@ const ThermalSystem = (() => {
     ctx.fill();
     ctx.stroke();
 
-    // Label & live °C readout
+    // Label & live °C readout + net rate
     ctx.font = 'bold 10px "Cascadia Code", Consolas, monospace';
     ctx.fillStyle = overheated ? "#ff4d5a" : "#e6ecf5";
     ctx.textAlign = "left";
-    ctx.fillText(`TEMP ${tempC.toFixed(1)}°C`, x, y + 3);
+    const rateSign = heatRate >= 0 ? "+" : "";
+    ctx.fillText(`TEMP ${tempC.toFixed(1)}°C (${rateSign}${heatRate.toFixed(1)}/s)`, x, y + 3);
     ctx.textAlign = "right";
     ctx.fillStyle = "#f5a623";
-    ctx.fillText(`LIMIT ${thresholdC}°C [-/=]`, x + barW, y + 3);
+    ctx.fillText(`LIM ${thresholdC}°C`, x + barW, y + 3);
 
     // Track
     const trackY = y + 12;

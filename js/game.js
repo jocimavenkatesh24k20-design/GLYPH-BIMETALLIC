@@ -420,7 +420,9 @@
       dt,
       player,
       BimetallicSystem.getActiveCount(),
-      ObeliskAssembly.getEngagedCount()
+      ObeliskAssembly.getEngagedCount(),
+      CourtEnvironment.wind ? CourtEnvironment.wind.intensity : 0,
+      TideSystem.level
     );
     const newlyEngaged = ObeliskAssembly.syncWithThermal(
       BimetallicSystem.getActiveCount(),
@@ -509,10 +511,11 @@
     ctx.arc(2, 0, 8.5, 0, Math.PI * 2);
     ctx.fill();
 
-    // Curved bimetallic thermal strips (reacts to heat, manual bend & desert wind gusts)
+    // Curved bimetallic thermal strips (heat + manual bend + desert wind + tide cooling pull)
     const w = CourtEnvironment.wind;
     const windFlutter = w ? Math.sin(performance.now() * 0.015) * w.intensity * 0.22 + (w.vx / 200) * 0.25 : 0;
-    const effectiveBend = Math.max(-1, Math.min(1, player.stripBend + windFlutter));
+    const tidePull = -TideSystem.level * 0.28;
+    const effectiveBend = Math.max(-1, Math.min(1, player.stripBend + windFlutter + tidePull));
     BimetallicSystem.drawPlayerThermalStrips(
       ctx,
       player.r,

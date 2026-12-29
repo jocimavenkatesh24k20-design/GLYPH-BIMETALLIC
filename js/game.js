@@ -118,6 +118,7 @@
     BimetallicSystem.setLevel(levelNum);
     ObeliskAssembly.reset();
     ThermalSystem.reset();
+    TideSystem.reset();
     resetPlayer();
     updateHUD();
   }
@@ -410,6 +411,7 @@
     state.elapsed += dt;
 
     CourtEnvironment.update(dt);
+    TideSystem.update(dt);
     ObeliskAssembly.update(dt);
     BimetallicSystem.update(dt);
     LevelManager.update(dt);
@@ -567,6 +569,7 @@
 
   function render() {
     CourtEnvironment.draw(ctx);
+    TideSystem.draw(ctx);
     ObeliskAssembly.draw(ctx, player);
     BimetallicSystem.draw(ctx, player);
     LevelManager.draw(

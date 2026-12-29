@@ -315,6 +315,14 @@
       player.vy = 0;
     }
 
+    // Gentle physical wind push during stronger desert gusts
+    const w = CourtEnvironment.wind;
+    if (w && w.intensity > 0.3) {
+      const push = player.sneaking ? 0.14 : 0.28;
+      player.vx += w.vx * push * dt;
+      player.vy += w.vy * push * dt;
+    }
+
     // Integrate position
     player.x += player.vx * dt;
     player.y += player.vy * dt;
@@ -331,9 +339,12 @@
     if (player.y < minY) { player.y = minY; if (player.vy < 0) player.vy = 0; }
     if (player.y > maxY) { player.y = maxY; if (player.vy > 0) player.vy = 0; }
 
-    // Solid obelisk collisions (circle vs rect with wall sliding)
+    // Solid obelisk & environmental obstacle collisions (circle vs rect with wall sliding)
     for (const o of CourtEnvironment.obelisks) {
       resolveCircleRect(player, o);
+    }
+    for (const b of CourtEnvironment.obstacles) {
+      resolveCircleRect(player, b);
     }
 
     // Solid bimetallic node pedestal collisions (circle vs circle)
@@ -496,12 +507,15 @@
     ctx.arc(2, 0, 8.5, 0, Math.PI * 2);
     ctx.fill();
 
-    // Curved bimetallic thermal strips
+    // Curved bimetallic thermal strips (reacts to heat, manual bend & desert wind gusts)
+    const w = CourtEnvironment.wind;
+    const windFlutter = w ? Math.sin(performance.now() * 0.015) * w.intensity * 0.22 + (w.vx / 200) * 0.25 : 0;
+    const effectiveBend = Math.max(-1, Math.min(1, player.stripBend + windFlutter));
     BimetallicSystem.drawPlayerThermalStrips(
       ctx,
       player.r,
       player.thermal,
-      player.stripBend,
+      effectiveBend,
       player.stripRotOffset
     );
 

@@ -33,6 +33,21 @@ const CourtEnvironment = (() => {
     ],
   };
 
+  // Low sandstone rubble / barrier environmental obstacles
+  const levelObstacles = {
+    1: [
+      { x: 560, y: 145, w: 80, h: 24 },
+      { x: 560, y: 531, w: 80, h: 24 },
+    ],
+    2: [
+      { x: 550, y: 135, w: 100, h: 24 },
+      { x: 550, y: 541, w: 100, h: 24 },
+      { x: 265, y: 315, w: 26, h: 70 },
+      { x: 909, y: 315, w: 26, h: 70 },
+    ],
+  };
+
+  let obstacles = levelObstacles[1].map((o) => ({ ...o }));
   let obelisks = levelObelisks[1].map((o) => ({ ...o }));
   let currentLevel = 1;
 
@@ -41,6 +56,10 @@ const CourtEnvironment = (() => {
     const src = levelObelisks[currentLevel];
     obelisks.length = 0;
     for (const o of src) obelisks.push({ ...o });
+
+    const obsSrc = levelObstacles[currentLevel];
+    obstacles.length = 0;
+    for (const b of obsSrc) obstacles.push({ ...b });
   }
 
   // Outer ruined colonnade pillars (background elements)
@@ -415,9 +434,30 @@ const CourtEnvironment = (() => {
     ctx.restore();
   }
 
+  function drawObstacles(ctx) {
+    const C = GAME_CONFIG.COLORS;
+    for (const b of obstacles) {
+      ctx.save();
+      ctx.fillStyle = C.shadow;
+      ctx.fillRect(b.x + 6, b.y + 8, b.w, b.h);
+
+      ctx.fillStyle = C.stoneShade;
+      ctx.strokeStyle = C.stoneEdge;
+      ctx.lineWidth = 2;
+      ctx.fillRect(b.x, b.y, b.w, b.h);
+      ctx.strokeRect(b.x, b.y, b.w, b.h);
+
+      // Sunlit top bevel
+      ctx.fillStyle = C.stoneLight;
+      ctx.fillRect(b.x + 2, b.y + 2, b.w - 4, 5);
+      ctx.restore();
+    }
+  }
+
   function draw(ctx) {
     drawBackground(ctx);
     drawPlatform(ctx);
+    drawObstacles(ctx);
     drawObelisks(ctx);
     drawAtmosphere(ctx);
   }
@@ -425,6 +465,8 @@ const CourtEnvironment = (() => {
   return {
     platform,
     obelisks,
+    obstacles,
+    wind,
     setLevel,
     update,
     draw,

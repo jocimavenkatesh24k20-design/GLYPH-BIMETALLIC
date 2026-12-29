@@ -98,6 +98,7 @@
     state.ripples.length = 0;
     state.keys.clear();
     BimetallicSystem.reset();
+    ObeliskAssembly.reset();
     resetPlayer();
     updateHUD();
   }
@@ -114,14 +115,19 @@
       } else if (code === "KeyP" || code === "Escape") {
         state.paused = !state.paused;
       } else if (code === "KeyE" && !state.paused) {
-        const hit = BimetallicSystem.tryInteractAt(player.x, player.y);
-        if (hit) {
-          spawnRipple(
-            hit.type === "node" ? hit.node.x : BimetallicSystem.core.x,
-            hit.type === "node" ? hit.node.y : BimetallicSystem.core.y,
-            92,
-            hit.type === "core" ? "rgba(58, 210, 122, 0.85)" : "rgba(43, 212, 212, 0.75)"
-          );
+        const latch = ObeliskAssembly.tryToggleAt(player.x, player.y);
+        if (latch) {
+          spawnRipple(latch.x, latch.y, 76, latch.color);
+        } else {
+          const hit = BimetallicSystem.tryInteractAt(player.x, player.y);
+          if (hit) {
+            spawnRipple(
+              hit.type === "node" ? hit.node.x : BimetallicSystem.core.x,
+              hit.type === "node" ? hit.node.y : BimetallicSystem.core.y,
+              92,
+              hit.type === "core" ? "rgba(58, 210, 122, 0.85)" : "rgba(43, 212, 212, 0.75)"
+            );
+          }
         }
       }
     });
@@ -143,6 +149,11 @@
 
     canvas.addEventListener("mousedown", () => {
       if (state.paused) return;
+      const latch = ObeliskAssembly.tryToggleAt(state.mouse.x, state.mouse.y, 24);
+      if (latch) {
+        spawnRipple(latch.x, latch.y, 72, latch.color);
+        return;
+      }
       const hit = BimetallicSystem.tryInteractAt(state.mouse.x, state.mouse.y, 26);
       if (hit) {
         spawnRipple(
@@ -264,6 +275,7 @@
     }
 
     CourtEnvironment.update(dt);
+    ObeliskAssembly.update(dt);
     BimetallicSystem.update(dt);
     updatePlayer(dt);
     updateRipples(dt);
@@ -375,6 +387,7 @@
 
   function render() {
     CourtEnvironment.draw(ctx);
+    ObeliskAssembly.draw(ctx, player);
     BimetallicSystem.draw(ctx, player);
     drawRipples();
     drawPlayer();

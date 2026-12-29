@@ -14,6 +14,10 @@
     status: document.getElementById("hud-status"),
     timer: document.getElementById("hud-timer"),
     btnRestart: document.getElementById("btn-restart"),
+    overlay: document.getElementById("game-overlay"),
+    overlayTitle: document.getElementById("overlay-title"),
+    overlaySubtitle: document.getElementById("overlay-subtitle"),
+    overlayAction: document.getElementById("overlay-action"),
   };
 
   // --- Central Game State ---
@@ -102,16 +106,25 @@
   }
 
   function restartGame() {
+    state.mode = GAME_CONFIG.STATES.PLAYING;
     state.elapsed = 0;
     state.alert = 0;
     state.paused = false;
     state.ripples.length = 0;
     state.keys.clear();
+    hud.overlay.classList.add("hidden");
     BimetallicSystem.reset();
     ObeliskAssembly.reset();
     ThermalSystem.reset();
     resetPlayer();
     updateHUD();
+  }
+
+  function showOverlay(title, subtitle, buttonText) {
+    hud.overlayTitle.textContent = title;
+    hud.overlaySubtitle.textContent = subtitle;
+    hud.overlayAction.textContent = buttonText;
+    hud.overlay.classList.remove("hidden");
   }
 
   function bindEvents() {
@@ -197,6 +210,7 @@
     });
 
     hud.btnRestart.addEventListener("click", restartGame);
+    hud.overlayAction.addEventListener("click", restartGame);
   }
 
   // --- Collision Helpers ---
@@ -363,18 +377,17 @@
   }
 
   function update(dt) {
-    if (state.paused) {
+    if (state.paused || state.mode !== GAME_CONFIG.STATES.PLAYING) {
       updateHUD();
       return;
     }
 
-    if (state.mode === GAME_CONFIG.STATES.PLAYING) {
-      state.elapsed += dt;
-    }
+    state.elapsed += dt;
 
     CourtEnvironment.update(dt);
     ObeliskAssembly.update(dt);
     BimetallicSystem.update(dt);
+    LevelManager.update(dt);
     updatePlayer(dt);
     ThermalSystem.update(
       dt,
@@ -391,6 +404,17 @@
       spawnRipple(latch.x, latch.y, 110, latch.color);
     }
     updateRipples(dt);
+
+    // Level 1 win check
+    if (LevelManager.isPlayerAtExtraction(player, BimetallicSystem.core.collected)) {
+      state.mode = GAME_CONFIG.STATES.LEVEL_CLEAR;
+      showOverlay(
+        "SECTOR 01 CLEAR",
+        `Extracted in ${formatTime(state.elapsed)} — Sunlit Court completed.`,
+        "PLAY AGAIN"
+      );
+    }
+
     updateHUD();
   }
 
@@ -507,6 +531,12 @@
     CourtEnvironment.draw(ctx);
     ObeliskAssembly.draw(ctx, player);
     BimetallicSystem.draw(ctx, player);
+    LevelManager.draw(
+      ctx,
+      BimetallicSystem.getActiveCount(),
+      ObeliskAssembly.getEngagedCount(),
+      BimetallicSystem.core.collected
+    );
     drawRipples();
     drawPlayer();
     ThermalSystem.drawOverlay(ctx);

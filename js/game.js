@@ -12,6 +12,7 @@
     objective: document.getElementById("hud-objective"),
     alertFill: document.getElementById("hud-alert-fill"),
     status: document.getElementById("hud-status"),
+    score: document.getElementById("hud-score"),
     timer: document.getElementById("hud-timer"),
     btnRestart: document.getElementById("btn-restart"),
     overlay: document.getElementById("game-overlay"),
@@ -26,12 +27,15 @@
     paused: false,
     currentLevel: 1,
     elapsed: 0,
+    score: 0,
     alert: 0,
     lastFrameTime: 0,
     overheatTimer: 0,
+    hazardTickTimer: 0,
     keys: new Set(),
     mouse: { x: GAME_CONFIG.CANVAS_WIDTH / 2, y: GAME_CONFIG.CANVAS_HEIGHT / 2, inside: false },
     ripples: [],
+    popups: [],
   };
 
   // --- Player Entity (animated infiltrator with velocity physics) ---
@@ -80,6 +84,7 @@
     } else {
       hud.objective.textContent = `NODES ${BimetallicSystem.getActiveCount()}/${BimetallicSystem.getTotalCount()} • LATCH ${ObeliskAssembly.getEngagedCount()}/2`;
     }
+    hud.score.textContent = String(state.score).padStart(4, "0");
     hud.timer.textContent = formatTime(state.elapsed);
     hud.alertFill.style.width = `${Math.round(player.thermal * 100)}%`;
     hud.status.textContent = state.paused
@@ -110,10 +115,13 @@
     state.currentLevel = levelNum;
     state.mode = GAME_CONFIG.STATES.PLAYING;
     state.elapsed = 0;
+    if (levelNum === 1) state.score = 0;
     state.alert = 0;
     state.overheatTimer = 0;
+    state.hazardTickTimer = 0;
     state.paused = false;
     state.ripples.length = 0;
+    state.popups.length = 0;
     state.keys.clear();
     hud.overlay.classList.add("hidden");
     CourtEnvironment.setLevel(levelNum);
@@ -168,6 +176,8 @@
         const latch = ObeliskAssembly.tryToggleAt(player.x, player.y);
         if (latch) {
           spawnRipple(latch.x, latch.y, 76, latch.color);
+          SoundFX.latchEngage();
+          if (latch.engaged) addScore(250, latch.x, latch.y - 20, latch.color);
         } else {
           const hit = BimetallicSystem.tryInteractAt(player.x, player.y);
           if (hit) {
@@ -177,6 +187,13 @@
               92,
               hit.type === "core" ? "rgba(58, 210, 122, 0.85)" : "rgba(43, 212, 212, 0.75)"
             );
+            if (hit.type === "node") {
+              SoundFX.nodeToggle(hit.node.active);
+              if (hit.node.active) addScore(150, hit.node.x, hit.node.y - 22, hit.node.color);
+            } else {
+              SoundFX.corePickup();
+              addScore(500, BimetallicSystem.core.x, BimetallicSystem.core.y - 26, "#3ad27a");
+            }
           }
         }
       }
@@ -277,6 +294,11 @@
         entity.vy -= vn * ny;
       }
     }
+  }
+
+  function addScore(points, x, y, color = "#f5a623") {
+    state.score += points;
+    state.popups.push({ text: `+${points}`, x, y, alpha: 1, color });
   }
 
   // --- Ripple / Sound Wave Spawner ---
@@ -437,39 +459,57 @@
     );
     for (const latch of newlyEngaged) {
       spawnRipple(latch.x, latch.y, 110, latch.color);
+      SoundFX.latchEngage();
+      addScore(250, latch.x, latch.y - 22, latch.color);
     }
     updateRipples(dt);
+    for (let i = state.popups.length - 1; i >= 0; i--) {
+      const p = state.popups[i];
+      p.y -= 34 * dt;
+      p.alpha -= dt * 1.1;
+      if (p.alpha <= 0) state.popups.splice(i, 1);
+    }
 
     // Hazard warning & overheat lose condition (tighter timing in Sector 02)
     const maxOverheat = state.currentLevel === 2 ? 3.0 : 4.5;
     if (ThermalSystem.overheated) {
       state.overheatTimer = Math.min(maxOverheat, state.overheatTimer + dt);
+      state.hazardTickTimer -= dt;
+      if (state.hazardTickTimer <= 0) {
+        SoundFX.hazardTick();
+        state.hazardTickTimer = 0.6;
+      }
       if (state.overheatTimer >= maxOverheat) {
         state.mode = GAME_CONFIG.STATES.GAME_OVER;
+        SoundFX.lose();
         showOverlay(
           "THERMAL BREACH",
-          `Overheated in Sector 0${state.currentLevel} after ${formatTime(state.elapsed)}.`,
+          `Overheated in Sector 0${state.currentLevel} after ${formatTime(state.elapsed)} • Score: ${state.score}`,
           "RETRY SECTOR"
         );
       }
     } else {
       state.overheatTimer = Math.max(0, state.overheatTimer - dt * 1.4);
+      state.hazardTickTimer = 0.1;
     }
 
     // Level win check
     if (LevelManager.isPlayerAtExtraction(player, BimetallicSystem.core.collected)) {
+      const speedBonus = Math.max(0, Math.round(600 - state.elapsed * 8));
+      state.score += 1000 + speedBonus;
+      SoundFX.win();
       if (state.currentLevel < GAME_CONFIG.TOTAL_LEVELS) {
         state.mode = GAME_CONFIG.STATES.LEVEL_CLEAR;
         showOverlay(
           "SECTOR 01 CLEAR",
-          `Extracted in ${formatTime(state.elapsed)} — Proceeding to Monolith Vault.`,
+          `Extracted in ${formatTime(state.elapsed)} • Score: ${state.score}`,
           "NEXT SECTOR"
         );
       } else {
         state.mode = GAME_CONFIG.STATES.VICTORY;
         showOverlay(
           "MISSION COMPLETE",
-          `All sectors cleared in ${formatTime(state.elapsed)}!`,
+          `All sectors cleared in ${formatTime(state.elapsed)} • Final Score: ${state.score}`,
           "PLAY AGAIN"
         );
       }
@@ -628,6 +668,15 @@
     );
     drawRipples();
     drawPlayer();
+    ctx.save();
+    ctx.font = 'bold 13px "Cascadia Code", Consolas, monospace';
+    ctx.textAlign = "center";
+    for (const p of state.popups) {
+      ctx.globalAlpha = Math.max(0, p.alpha);
+      ctx.fillStyle = p.color;
+      ctx.fillText(p.text, p.x, p.y);
+    }
+    ctx.restore();
     ThermalSystem.drawOverlay(ctx);
     drawHazardWarning();
     drawReticle();

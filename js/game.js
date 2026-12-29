@@ -77,7 +77,7 @@
     } else if (BimetallicSystem.core.unlocked) {
       hud.objective.textContent = "TAKE GLYPH CORE";
     } else {
-      hud.objective.textContent = `NODES ${BimetallicSystem.getActiveCount()}/2 • LATCH ${ObeliskAssembly.getEngagedCount()}/2`;
+      hud.objective.textContent = `NODES ${BimetallicSystem.getActiveCount()}/${BimetallicSystem.getTotalCount()} • LATCH ${ObeliskAssembly.getEngagedCount()}/2`;
     }
     hud.timer.textContent = formatTime(state.elapsed);
     hud.alertFill.style.width = `${Math.round(player.thermal * 100)}%`;
@@ -411,6 +411,7 @@
     );
     const newlyEngaged = ObeliskAssembly.syncWithThermal(
       BimetallicSystem.getActiveCount(),
+      BimetallicSystem.getTotalCount(),
       ThermalSystem.tempC,
       ThermalSystem.thresholdC
     );

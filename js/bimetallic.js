@@ -10,28 +10,20 @@ const BimetallicSystem = (() => {
 
   let time = 0;
 
-  const nodes = [
-    {
-      id: "A",
-      label: "NODE α",
-      x: 380,
-      y: 190,
-      r: 22,
-      active: false,
-      pulse: 0,
-      color: "#f5a623",
-    },
-    {
-      id: "B",
-      label: "NODE β",
-      x: 820,
-      y: 510,
-      r: 22,
-      active: false,
-      pulse: 0,
-      color: "#2bd4d4",
-    },
-  ];
+  const levelNodes = {
+    1: [
+      { id: "A", label: "NODE α", x: 380, y: 190, r: 22, active: false, pulse: 0, color: "#f5a623" },
+      { id: "B", label: "NODE β", x: 820, y: 510, r: 22, active: false, pulse: 0, color: "#2bd4d4" },
+    ],
+    2: [
+      { id: "A", label: "NODE α", x: 330, y: 225, r: 20, active: false, pulse: 0, color: "#f5a623" },
+      { id: "B", label: "NODE β", x: 870, y: 225, r: 20, active: false, pulse: 0, color: "#2bd4d4" },
+      { id: "C", label: "NODE γ", x: 870, y: 475, r: 20, active: false, pulse: 0, color: "#f5a623" },
+      { id: "D", label: "NODE δ", x: 330, y: 475, r: 20, active: false, pulse: 0, color: "#2bd4d4" },
+    ],
+  };
+
+  const nodes = levelNodes[1].map((n) => ({ ...n }));
 
   const core = {
     x: W / 2,
@@ -43,25 +35,17 @@ const BimetallicSystem = (() => {
   };
 
   function setLevel(levelNum) {
-    if (levelNum === 2) {
-      nodes[0].x = 330;
-      nodes[0].y = 225;
-      nodes[1].x = 870;
-      nodes[1].y = 475;
-    } else {
-      nodes[0].x = 380;
-      nodes[0].y = 190;
-      nodes[1].x = 820;
-      nodes[1].y = 510;
-    }
+    const src = levelNum === 2 ? levelNodes[2] : levelNodes[1];
+    nodes.length = 0;
+    for (const n of src) nodes.push({ ...n });
     reset();
   }
 
   function reset() {
-    nodes[0].active = false;
-    nodes[0].pulse = 0;
-    nodes[1].active = false;
-    nodes[1].pulse = 0;
+    for (const n of nodes) {
+      n.active = false;
+      n.pulse = 0;
+    }
     core.unlocked = false;
     core.collected = false;
     core.spin = 0;
@@ -97,22 +81,31 @@ const BimetallicSystem = (() => {
   }
 
   function drawConduit(ctx) {
-    const [a, b] = nodes;
-    const synced = a.active && b.active;
+    const allSynced = nodes.every((n) => n.active);
+    const anyActive = nodes.some((n) => n.active);
 
     ctx.save();
-    ctx.setLineDash(synced ? [] : [8, 8]);
+    ctx.setLineDash(allSynced ? [] : [8, 8]);
     ctx.lineDashOffset = -time * 36;
-    ctx.lineWidth = synced ? 4 : 2.5;
-    ctx.strokeStyle = synced
+    ctx.lineWidth = allSynced ? 4 : 2.5;
+    ctx.strokeStyle = allSynced
       ? "rgba(58, 210, 122, 0.85)"
-      : a.active || b.active
+      : anyActive
         ? "rgba(245, 166, 35, 0.55)"
         : "rgba(127, 143, 166, 0.35)";
 
     ctx.beginPath();
-    ctx.moveTo(a.x, a.y);
-    ctx.lineTo(b.x, b.y);
+    if (nodes.length === 2) {
+      ctx.moveTo(nodes[0].x, nodes[0].y);
+      ctx.lineTo(nodes[1].x, nodes[1].y);
+    } else {
+      for (let i = 0; i < nodes.length; i++) {
+        const cur = nodes[i];
+        const next = nodes[(i + 1) % nodes.length];
+        ctx.moveTo(cur.x, cur.y);
+        ctx.lineTo(next.x, next.y);
+      }
+    }
     ctx.stroke();
     ctx.restore();
   }
@@ -298,6 +291,10 @@ const BimetallicSystem = (() => {
     return nodes.filter((n) => n.active).length;
   }
 
+  function getTotalCount() {
+    return nodes.length;
+  }
+
   function draw(ctx, player) {
     drawConduit(ctx);
     drawNodes(ctx, player);
@@ -312,6 +309,7 @@ const BimetallicSystem = (() => {
     update,
     tryInteractAt,
     getActiveCount,
+    getTotalCount,
     drawPlayerThermalStrips,
     draw,
   };

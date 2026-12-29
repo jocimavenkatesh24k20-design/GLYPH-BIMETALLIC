@@ -42,6 +42,21 @@ const BimetallicSystem = (() => {
     spin: 0,
   };
 
+  function setLevel(levelNum) {
+    if (levelNum === 2) {
+      nodes[0].x = 330;
+      nodes[0].y = 225;
+      nodes[1].x = 870;
+      nodes[1].y = 475;
+    } else {
+      nodes[0].x = 380;
+      nodes[0].y = 190;
+      nodes[1].x = 820;
+      nodes[1].y = 510;
+    }
+    reset();
+  }
+
   function reset() {
     nodes[0].active = false;
     nodes[0].pulse = 0;
@@ -292,6 +307,7 @@ const BimetallicSystem = (() => {
   return {
     nodes,
     core,
+    setLevel,
     reset,
     update,
     tryInteractAt,

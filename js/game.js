@@ -105,7 +105,8 @@
     player.stepTimer = 0;
   }
 
-  function restartGame() {
+  function loadLevel(levelNum) {
+    state.currentLevel = levelNum;
     state.mode = GAME_CONFIG.STATES.PLAYING;
     state.elapsed = 0;
     state.alert = 0;
@@ -113,11 +114,24 @@
     state.ripples.length = 0;
     state.keys.clear();
     hud.overlay.classList.add("hidden");
-    BimetallicSystem.reset();
+    CourtEnvironment.setLevel(levelNum);
+    BimetallicSystem.setLevel(levelNum);
     ObeliskAssembly.reset();
     ThermalSystem.reset();
     resetPlayer();
     updateHUD();
+  }
+
+  function restartGame() {
+    loadLevel(state.currentLevel);
+  }
+
+  function handleOverlayAction() {
+    if (state.mode === GAME_CONFIG.STATES.LEVEL_CLEAR && state.currentLevel < GAME_CONFIG.TOTAL_LEVELS) {
+      loadLevel(state.currentLevel + 1);
+    } else {
+      loadLevel(1);
+    }
   }
 
   function showOverlay(title, subtitle, buttonText) {
@@ -210,7 +224,7 @@
     });
 
     hud.btnRestart.addEventListener("click", restartGame);
-    hud.overlayAction.addEventListener("click", restartGame);
+    hud.overlayAction.addEventListener("click", handleOverlayAction);
   }
 
   // --- Collision Helpers ---
@@ -405,14 +419,23 @@
     }
     updateRipples(dt);
 
-    // Level 1 win check
+    // Level win check
     if (LevelManager.isPlayerAtExtraction(player, BimetallicSystem.core.collected)) {
-      state.mode = GAME_CONFIG.STATES.LEVEL_CLEAR;
-      showOverlay(
-        "SECTOR 01 CLEAR",
-        `Extracted in ${formatTime(state.elapsed)} — Sunlit Court completed.`,
-        "PLAY AGAIN"
-      );
+      if (state.currentLevel < GAME_CONFIG.TOTAL_LEVELS) {
+        state.mode = GAME_CONFIG.STATES.LEVEL_CLEAR;
+        showOverlay(
+          "SECTOR 01 CLEAR",
+          `Extracted in ${formatTime(state.elapsed)} — Proceeding to Monolith Vault.`,
+          "NEXT SECTOR"
+        );
+      } else {
+        state.mode = GAME_CONFIG.STATES.VICTORY;
+        showOverlay(
+          "MISSION COMPLETE",
+          `All sectors cleared in ${formatTime(state.elapsed)}!`,
+          "PLAY AGAIN"
+        );
+      }
     }
 
     updateHUD();
@@ -535,7 +558,8 @@
       ctx,
       BimetallicSystem.getActiveCount(),
       ObeliskAssembly.getEngagedCount(),
-      BimetallicSystem.core.collected
+      BimetallicSystem.core.collected,
+      state.currentLevel
     );
     drawRipples();
     drawPlayer();

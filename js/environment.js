@@ -11,15 +11,37 @@ const CourtEnvironment = (() => {
   // Main raised stone platform bounds
   const platform = { x: 110, y: 80, w: W - 220, h: H - 160 };
 
-  // Obelisks positioned symmetrically to create tactical stealth lanes
-  const obelisks = [
-    { x: 250, y: 170, w: 46, h: 46, tall: 72, glyph: "▲" },
-    { x: 904, y: 170, w: 46, h: 46, tall: 72, glyph: "◆" },
-    { x: 250, y: 484, w: 46, h: 46, tall: 72, glyph: "◈" },
-    { x: 904, y: 484, w: 46, h: 46, tall: 72, glyph: "▼" },
-    { x: 470, y: 245, w: 38, h: 38, tall: 54, glyph: "┼" },
-    { x: 692, y: 417, w: 38, h: 38, tall: 54, glyph: "┼" },
-  ];
+  // Level-specific obelisk layouts
+  const levelObelisks = {
+    1: [
+      { x: 250, y: 170, w: 46, h: 46, tall: 72, glyph: "▲" },
+      { x: 904, y: 170, w: 46, h: 46, tall: 72, glyph: "◆" },
+      { x: 250, y: 484, w: 46, h: 46, tall: 72, glyph: "◈" },
+      { x: 904, y: 484, w: 46, h: 46, tall: 72, glyph: "▼" },
+      { x: 470, y: 245, w: 38, h: 38, tall: 54, glyph: "┼" },
+      { x: 692, y: 417, w: 38, h: 38, tall: 54, glyph: "┼" },
+    ],
+    2: [
+      { x: 220, y: 145, w: 44, h: 44, tall: 78, glyph: "◈" },
+      { x: 936, y: 145, w: 44, h: 44, tall: 78, glyph: "◈" },
+      { x: 220, y: 511, w: 44, h: 44, tall: 78, glyph: "▲" },
+      { x: 936, y: 511, w: 44, h: 44, tall: 78, glyph: "▼" },
+      { x: 410, y: 155, w: 42, h: 42, tall: 64, glyph: "◆" },
+      { x: 748, y: 155, w: 42, h: 42, tall: 64, glyph: "◆" },
+      { x: 410, y: 503, w: 42, h: 42, tall: 64, glyph: "┼" },
+      { x: 748, y: 503, w: 42, h: 42, tall: 64, glyph: "┼" },
+    ],
+  };
+
+  let obelisks = levelObelisks[1].map((o) => ({ ...o }));
+  let currentLevel = 1;
+
+  function setLevel(levelNum) {
+    currentLevel = levelNum === 2 ? 2 : 1;
+    const src = levelObelisks[currentLevel];
+    obelisks.length = 0;
+    for (const o of src) obelisks.push({ ...o });
+  }
 
   // Outer ruined colonnade pillars (background elements)
   const colonnadePillars = [];
@@ -293,6 +315,12 @@ const CourtEnvironment = (() => {
     ctx.fillStyle = sunGrad;
     ctx.fillRect(0, 0, W, H);
 
+    // Warm dusk overlay for Sector 02 Monolith Vault
+    if (currentLevel === 2) {
+      ctx.fillStyle = "rgba(38, 18, 28, 0.18)";
+      ctx.fillRect(0, 0, W, H);
+    }
+
     // Floating dust motes
     for (const m of motes) {
       ctx.fillStyle = `rgba(255, 224, 168, ${m.alpha})`;
@@ -312,6 +340,7 @@ const CourtEnvironment = (() => {
   return {
     platform,
     obelisks,
+    setLevel,
     update,
     draw,
   };

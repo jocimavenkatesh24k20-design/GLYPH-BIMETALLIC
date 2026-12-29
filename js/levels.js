@@ -14,11 +14,12 @@ const LevelManager = (() => {
     time += dt;
   }
 
-  function getGuidedStep(activeNodes, engagedLatches, coreCollected) {
+  function getGuidedStep(activeNodes, engagedLatches, coreCollected, level = 1) {
+    const sector = level === 2 ? "SECTOR 02" : "SECTOR 01";
     if (coreCollected) {
       return {
         step: 4,
-        text: "STEP 4/4: Reach the glowing EXTRACTION ZONE on the right to clear SECTOR 01.",
+        text: `STEP 4/4: Reach the glowing EXTRACTION ZONE on the right to clear ${sector}.`,
         color: "#3ad27a",
       };
     }
@@ -38,7 +39,10 @@ const LevelManager = (() => {
     }
     return {
       step: 1,
-      text: "STEP 1/4: Walk to NODE α and press [E] (or click it) to start the bimetallic circuit.",
+      text:
+        level === 2
+          ? "SECTOR 02: Navigate the 8-obelisk vault, sync NODE α & NODE β, and unlock the core."
+          : "STEP 1/4: Walk to NODE α and press [E] (or click it) to start the bimetallic circuit.",
       color: "#2bd4d4",
     };
   }
@@ -79,8 +83,8 @@ const LevelManager = (() => {
     ctx.restore();
   }
 
-  function drawGuidedBanner(ctx, activeNodes, engagedLatches, coreCollected) {
-    const info = getGuidedStep(activeNodes, engagedLatches, coreCollected);
+  function drawGuidedBanner(ctx, activeNodes, engagedLatches, coreCollected, level) {
+    const info = getGuidedStep(activeNodes, engagedLatches, coreCollected, level);
     const boxW = Math.min(760, W - 260);
     const boxH = 34;
     const x = (W - boxW) / 2;
@@ -103,9 +107,9 @@ const LevelManager = (() => {
     ctx.restore();
   }
 
-  function draw(ctx, activeNodes, engagedLatches, coreCollected) {
+  function draw(ctx, activeNodes, engagedLatches, coreCollected, level = 1) {
     drawExtraction(ctx, coreCollected);
-    drawGuidedBanner(ctx, activeNodes, engagedLatches, coreCollected);
+    drawGuidedBanner(ctx, activeNodes, engagedLatches, coreCollected, level);
   }
 
   return {

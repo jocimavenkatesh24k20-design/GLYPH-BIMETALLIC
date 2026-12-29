@@ -64,6 +64,29 @@ const ObeliskAssembly = (() => {
     return latches.filter((l) => l.engaged).length;
   }
 
+  /**
+   * Automatically engages circuit latches when the two-node circuit
+   * is energized and the player reaches the target heat threshold.
+   * Returns an array of latches that newly engaged this frame.
+   */
+  function syncWithThermal(activeNodes, tempC, thresholdC) {
+    const activated = [];
+    // Latch I engages when at least 1 node is active and temp nears threshold
+    const wantL1 = activeNodes >= 1 && tempC >= thresholdC - 10;
+    // Latch II engages when both nodes are active and temp reaches threshold
+    const wantL2 = activeNodes >= 2 && tempC >= thresholdC;
+
+    if (wantL1 && !latches[0].engaged) {
+      latches[0].engaged = true;
+      activated.push(latches[0]);
+    }
+    if (wantL2 && !latches[1].engaged) {
+      latches[1].engaged = true;
+      activated.push(latches[1]);
+    }
+    return activated;
+  }
+
   function drawThermalTrace(ctx, x1, y1, x2, y2, active, color) {
     const midX = (x1 + x2) / 2;
     ctx.save();
@@ -226,6 +249,7 @@ const ObeliskAssembly = (() => {
     reset,
     update,
     tryToggleAt,
+    syncWithThermal,
     getEngagedCount,
     draw,
   };

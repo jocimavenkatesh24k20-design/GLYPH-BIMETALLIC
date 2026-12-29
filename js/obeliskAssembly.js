@@ -67,15 +67,22 @@ const ObeliskAssembly = (() => {
   /**
    * Automatically engages circuit latches when the multi-node circuit
    * is energized and the player reaches the target heat threshold.
+   * Level 2 enforces an exact ±3°C / ±4°C threshold window challenge.
    * Returns an array of latches that newly engaged this frame.
    */
-  function syncWithThermal(activeNodes, totalNodes, tempC, thresholdC) {
+  function syncWithThermal(activeNodes, totalNodes, tempC, thresholdC, level = 1) {
     const activated = [];
     const halfNodes = Math.ceil(totalNodes / 2);
-    // Latch I engages when half of the nodes are active and temp nears threshold
-    const wantL1 = activeNodes >= halfNodes && tempC >= thresholdC - 10;
-    // Latch II engages when all nodes are active and temp reaches threshold
-    const wantL2 = activeNodes >= totalNodes && tempC >= thresholdC;
+
+    let wantL1;
+    let wantL2;
+    if (level === 2) {
+      wantL1 = activeNodes >= halfNodes && Math.abs(tempC - (thresholdC - 10)) <= 4;
+      wantL2 = activeNodes >= totalNodes && Math.abs(tempC - thresholdC) <= 3;
+    } else {
+      wantL1 = activeNodes >= halfNodes && tempC >= thresholdC - 10;
+      wantL2 = activeNodes >= totalNodes && tempC >= thresholdC;
+    }
 
     if (wantL1 && !latches[0].engaged) {
       latches[0].engaged = true;

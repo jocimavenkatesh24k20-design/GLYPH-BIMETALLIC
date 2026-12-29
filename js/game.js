@@ -428,7 +428,8 @@
       BimetallicSystem.getActiveCount(),
       BimetallicSystem.getTotalCount(),
       ThermalSystem.tempC,
-      ThermalSystem.thresholdC
+      ThermalSystem.thresholdC,
+      state.currentLevel
     );
     for (const latch of newlyEngaged) {
       spawnRipple(latch.x, latch.y, 110, latch.color);

@@ -44,7 +44,7 @@
 
   function updateHUD() {
     hud.level.textContent = `SECTOR 0${state.currentLevel} / 0${GAME_CONFIG.TOTAL_LEVELS}`;
-    hud.objective.textContent = "CANVAS INITIALIZED";
+    hud.objective.textContent = "MONOLITH COURT";
     hud.timer.textContent = formatTime(state.elapsed);
     hud.alertFill.style.width = `${Math.round(state.alert * 100)}%`;
     hud.status.textContent = state.alert > 0.7 ? "ALERT" : "CLEAR";
@@ -91,6 +91,7 @@
     if (state.mode === GAME_CONFIG.STATES.PLAYING) {
       state.elapsed += dt;
     }
+    CourtEnvironment.update(dt);
     updateHUD();
   }
 
@@ -144,29 +145,7 @@
   }
 
   function render() {
-    const { CANVAS_WIDTH: W, CANVAS_HEIGHT: H, COLORS } = GAME_CONFIG;
-    drawGrid();
-
-    // Center Phase 1 diagnostic banner
-    ctx.save();
-    ctx.textAlign = "center";
-    ctx.fillStyle = COLORS.amber;
-    ctx.font = 'bold 28px "Cascadia Code", Consolas, monospace';
-    ctx.fillText("GLYPH BIMETALLIC", W / 2, H / 2 - 22);
-
-    ctx.fillStyle = COLORS.cyan;
-    ctx.font = '14px "Cascadia Code", Consolas, monospace';
-    ctx.fillText("PHASE 1 COMPLETE — 2D CANVAS & INPUT LOOP INITIALIZED", W / 2, H / 2 + 12);
-
-    ctx.fillStyle = COLORS.muted;
-    ctx.font = '12px "Cascadia Code", Consolas, monospace';
-    ctx.fillText(
-      `LOGICAL: ${W}×${H}  |  MOUSE: (${Math.round(state.mouse.x)}, ${Math.round(state.mouse.y)})  |  KEYS: ${state.keys.size}`,
-      W / 2,
-      H / 2 + 42
-    );
-    ctx.restore();
-
+    CourtEnvironment.draw(ctx);
     drawReticle();
   }
 

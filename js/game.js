@@ -75,11 +75,11 @@
     hud.alertFill.style.width = `${Math.round(player.thermal * 100)}%`;
     hud.status.textContent = state.paused
       ? "PAUSED"
-      : player.thermal > 0.72
-        ? "HOT"
+      : ThermalSystem.overheated
+        ? "OVERHEAT"
         : player.sneaking
           ? "COOL"
-          : "CLEAR";
+          : `${Math.round(ThermalSystem.tempC)}°C`;
   }
 
   function resetPlayer() {
@@ -103,6 +103,7 @@
     state.keys.clear();
     BimetallicSystem.reset();
     ObeliskAssembly.reset();
+    ThermalSystem.reset();
     resetPlayer();
     updateHUD();
   }
@@ -121,6 +122,10 @@
       } else if (code === "Space" && !state.paused) {
         player.stripBend = 0;
         player.stripRotOffset = 0;
+      } else if (code === "Minus" || code === "BracketLeft") {
+        ThermalSystem.adjustThreshold(-5);
+      } else if (code === "Equal" || code === "BracketRight") {
+        ThermalSystem.adjustThreshold(5);
       } else if (code === "KeyE" && !state.paused) {
         const latch = ObeliskAssembly.tryToggleAt(player.x, player.y);
         if (latch) {
@@ -302,6 +307,12 @@
     ObeliskAssembly.update(dt);
     BimetallicSystem.update(dt);
     updatePlayer(dt);
+    ThermalSystem.update(
+      dt,
+      player,
+      BimetallicSystem.getActiveCount(),
+      ObeliskAssembly.getEngagedCount()
+    );
     updateRipples(dt);
     updateHUD();
   }
@@ -421,6 +432,7 @@
     BimetallicSystem.draw(ctx, player);
     drawRipples();
     drawPlayer();
+    ThermalSystem.drawOverlay(ctx);
     drawReticle();
     drawPauseBanner();
   }

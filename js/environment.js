@@ -68,14 +68,59 @@ const CourtEnvironment = (() => {
 
   let time = 0;
 
+  // Periodic desert wind gust system
+  const windPresets = [
+    { label: "CALM", vx: 12, vy: 2, intensity: 0.18, duration: 7 },
+    { label: "EAST", vx: 120, vy: 18, intensity: 0.55, duration: 5.5 },
+    { label: "CALM", vx: 10, vy: -3, intensity: 0.15, duration: 6 },
+    { label: "WEST SQUALL", vx: -185, vy: 42, intensity: 0.9, duration: 4.8 },
+    { label: "SOUTH-EAST", vx: 95, vy: 85, intensity: 0.65, duration: 5.2 },
+  ];
+  let windIndex = 0;
+  let windTimer = windPresets[0].duration;
+  const wind = { vx: 12, vy: 2, intensity: 0.18, label: "CALM" };
+
+  // Dust streak particles driven by wind
+  const dustStreaks = Array.from({ length: 42 }, (_, i) => ({
+    x: hash(i, 11) * W,
+    y: hash(i, 12) * H,
+    len: 10 + hash(i, 13) * 26,
+    speedMul: 0.65 + hash(i, 14) * 0.85,
+    alpha: 0.12 + hash(i, 15) * 0.3,
+  }));
+
   function update(dt) {
     time += dt;
+
+    // Advance wind cycle
+    windTimer -= dt;
+    if (windTimer <= 0) {
+      windIndex = (windIndex + 1) % windPresets.length;
+      windTimer = windPresets[windIndex].duration;
+    }
+    const target = windPresets[windIndex];
+    const blend = Math.min(1, dt * 1.6);
+    wind.vx += (target.vx - wind.vx) * blend;
+    wind.vy += (target.vy - wind.vy) * blend;
+    wind.intensity += (target.intensity - wind.intensity) * blend;
+    wind.label = target.label;
+
     for (const m of motes) {
-      m.x += m.vx * dt;
-      m.y += m.vy * dt;
+      m.x += (m.vx + wind.vx * 0.35) * dt;
+      m.y += (m.vy + wind.vy * 0.35) * dt;
       if (m.x > W + 10) m.x = -10;
+      if (m.x < -10) m.x = W + 10;
       if (m.y < -10) m.y = H + 10;
       if (m.y > H + 10) m.y = -10;
+    }
+
+    for (const s of dustStreaks) {
+      s.x += wind.vx * s.speedMul * dt;
+      s.y += wind.vy * s.speedMul * dt;
+      if (s.x > W + 40) s.x = -40;
+      if (s.x < -40) s.x = W + 40;
+      if (s.y > H + 40) s.y = -40;
+      if (s.y < -40) s.y = H + 40;
     }
   }
 
@@ -328,6 +373,46 @@ const CourtEnvironment = (() => {
       ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
       ctx.fill();
     }
+
+    // Periodic desert wind dust haze & streaks
+    if (wind.intensity > 0.28) {
+      ctx.fillStyle = `rgba(218, 178, 118, ${(wind.intensity - 0.25) * 0.16})`;
+      ctx.fillRect(0, 0, W, H);
+    }
+
+    const wLen = Math.hypot(wind.vx, wind.vy) || 1;
+    const ux = wind.vx / wLen;
+    const uy = wind.vy / wLen;
+    ctx.save();
+    ctx.lineCap = "round";
+    for (const s of dustStreaks) {
+      const streakAlpha = s.alpha * wind.intensity;
+      if (streakAlpha < 0.04) continue;
+      const drawLen = s.len * (0.4 + wind.intensity * 1.4);
+      ctx.strokeStyle = `rgba(235, 200, 145, ${streakAlpha})`;
+      ctx.lineWidth = 1 + wind.intensity * 1.1;
+      ctx.beginPath();
+      ctx.moveTo(s.x, s.y);
+      ctx.lineTo(s.x + ux * drawLen, s.y + uy * drawLen);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Subtle wind indicator badge (top-left of canvas)
+    ctx.save();
+    ctx.fillStyle = "rgba(18, 23, 32, 0.78)";
+    ctx.strokeStyle = wind.intensity > 0.65 ? "#f5a623" : "#6e5638";
+    ctx.lineWidth = 1.25;
+    ctx.beginPath();
+    ctx.roundRect(22, 16, 152, 30, 5);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#e6ecf5";
+    ctx.font = 'bold 10px "Cascadia Code", Consolas, monospace';
+    ctx.textAlign = "left";
+    ctx.fillText(`WIND: ${wind.label}`, 32, 34);
+    ctx.restore();
   }
 
   function draw(ctx) {
